@@ -34,7 +34,7 @@ model repository and provides plant disease and pest predictions.
 1. **Aller sur votre Space HF:** https://huggingface.co/spaces/mohamedsamake8322/sene-disease-api
 
 2. **Uploader ces fichiers:**
-   - `app_simple.py` → renommer en `app.py`
+   - `app.py`
    - `model_core.py`
    - `f2_model.py`
    - `requirements.txt`
@@ -61,6 +61,7 @@ Predict disease from single image
 - `file`: Image file (multipart/form-data)
 - `mode`: `auto`, `disease`, `insect`, or `all` (optional)
 - `culture`: culture identifier such as `tomato` (optional)
+- `unknown_threshold`: confidence cutoff from `0` to `1` (optional; default `0.55`)
 
 **Response:**
 ```json
@@ -69,6 +70,7 @@ Predict disease from single image
   "confidence": 0.92,
   "confidence_pct": "92.0%",
   "is_uncertain": false,
+  "confidence_threshold": 0.55,
   "top3": [
     {
       "rank": 1,
@@ -84,8 +86,12 @@ Predict disease from single image
 ```
 
 `confidence` is the softmax score over classes allowed by the selected mode and
-crop. The `0.30` uncertainty cutoff is provisional and should be calibrated on
-field images before being treated as a production confidence threshold.
+crop; it is not a calibrated probability that the image is in-domain. Results
+below `unknown_threshold` are marked uncertain. Because F2 is trained only on
+its known plant and pest classes, an unrelated image can still receive a high
+score. Reliable rejection of people, vehicles, and other unrelated images
+requires a separate domain-validation model calibrated on representative
+positive and negative photos.
 
 ## 🚀 Deployment on Hugging Face Spaces
 

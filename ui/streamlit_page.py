@@ -37,6 +37,7 @@ import requests
 
 from utils.i18n import get_lang, language_selector, t
 from utils.rear_camera import rear_camera_input
+from utils.theme import apply_theme
 
 try:
     from ecran import CULTURES_FR
@@ -75,6 +76,7 @@ def call_hf_api(
     image_bytes: bytes,
     diagnostic_mode: str = "auto",
     crop: str = "",
+    unknown_threshold: float = 0.55,
 ) -> Dict[str, Any]:
     api_url = get_api_url()
     try:
@@ -82,7 +84,11 @@ def call_hf_api(
         response = requests.post(
             f"{api_url}/predict",
             files=files,
-            data={"mode": diagnostic_mode, "culture": crop},
+            data={
+                "mode": diagnostic_mode,
+                "culture": crop,
+                "unknown_threshold": str(unknown_threshold),
+            },
             timeout=API_TIMEOUT,
         )
         response.raise_for_status()
@@ -99,41 +105,7 @@ st.set_page_config(
     layout="wide",
 )
 
-st.markdown(
-    """
-    <style>
-    :root { color-scheme: light; }
-    .stApp, [data-testid="stAppViewContainer"] {
-        background: #f6f8f5;
-        color: #1f2937;
-    }
-    [data-testid="stAppViewContainer"] .block-container {
-        max-width: 1320px;
-        padding-top: 1.6rem;
-        animation: page-enter .35s ease-out;
-    }
-    @keyframes page-enter {
-        from { opacity: 0; transform: translateY(6px); }
-        to { opacity: 1; transform: translateY(0); }
-    }
-    .stApp h1, .stApp h2, .stApp h3, .stApp p, .stApp label,
-    .stApp [data-testid="stWidgetLabel"],
-    .stApp [data-testid="stMarkdownContainer"] {
-        color: #1f2937 !important;
-    }
-    [data-testid="stSidebar"] { background: #eef2ec; }
-    [data-testid="stButton"] > button {
-        border-radius: 11px;
-        transition: transform .15s ease, box-shadow .15s ease;
-    }
-    [data-testid="stButton"] > button:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 5px 16px rgba(24, 118, 74, .16);
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+apply_theme()
 
 # Session state initialization
 def init_session_state():
@@ -142,6 +114,7 @@ def init_session_state():
         "image_bytes": None,
         "uploaded_image_path": None,
         "rear_camera_value": None,
+        "camera_widget_version": 0,
         "lang": "fr",
     }
     for key, value in defaults.items():
@@ -334,7 +307,7 @@ def diagnose_image(
     image.save(buffer, format="JPEG", quality=95)
     image_bytes = buffer.getvalue()
 
-    result = call_hf_api(image_bytes, diagnostic_mode, crop)
+    result = call_hf_api(image_bytes, diagnostic_mode, crop, unknown_threshold)
     if not result:
         return {
             "predicted_disease":    "UNKNOWN DISEASE",
@@ -376,13 +349,14 @@ def diagnose_image(
         pred_disease = pred_disease.replace("⚠️", "").strip()
 
     # Confiance : nouveau champ "confidence"
-    confidence = (
-        result.get("confidence")
-        or result.get("predicted_score")
-    )
+    confidence_value = result.get("confidence")
+    if confidence_value is None:
+        confidence_value = result.get("predicted_score")
+    confidence = float(confidence_value) if confidence_value is not None else 0.0
 
     # Incertitude : nouveau champ "is_uncertain"
-    is_unknown = result.get("is_uncertain", result.get("is_unknown", True))
+    is_unknown = bool(result.get("is_uncertain", result.get("is_unknown", True)))
+    is_unknown = is_unknown or confidence < unknown_threshold
 
     return {
         "predicted_disease":    pred_disease,
@@ -425,14 +399,9 @@ def _is_confident_unknown(result, faiss_threshold: float = 0.55, min_agreement: 
 st.sidebar.title(t("detection"))
 language_selector(container="sidebar")
 st.sidebar.markdown(t("sidebar_instructions"))
-with st.sidebar.expander(t("advanced_settings")):
-    api_url_input = st.text_input(
-        t("api_url"),
-        value=os.getenv("API_URL") or API_BASE_URL,
-        key="api_url_input",
-        help=t("api_url_help"),
-    )
-st.session_state["api_base_url"] = api_url_input.strip().rstrip("/")
+st.session_state["api_base_url"] = (
+    os.getenv("API_URL") or API_BASE_URL
+).strip().rstrip("/")
 
 # Capture/upload area
 col1, col2 = st.columns([1, 1])
@@ -441,16 +410,29 @@ with col1:
     st.subheader(t("take_photo"))
     camera_data = rear_camera_input(
         value=st.session_state.get("rear_camera_value"),
-        key="sene_rear_camera",
+        version=st.session_state.camera_widget_version,
+        key=f"sene_rear_camera_{st.session_state.camera_widget_version}",
         button_label=t("camera_rear_button"),
         help_text=t("camera_rear_help"),
+        retake_label=t("camera_retake_button"),
+        size_error=t("camera_size_error"),
+        read_error=t("camera_read_error"),
+        preview_alt=t("camera_preview_alt"),
     )
 
     if camera_data:
         try:
             media_type, encoded_image = camera_data.split(",", maxsplit=1)
             if not media_type.lower().startswith("data:image/"):
-                raise ValueError("La caméra n’a pas fourni un fichier image valide.")
+                raise ValueError(t("camera_invalid_image"))
+            image_type = media_type[5:].split(";", maxsplit=1)[0].lower()
+            extension = {
+                "image/jpeg": ".jpg",
+                "image/png": ".png",
+                "image/webp": ".webp",
+            }.get(image_type)
+            if extension is None:
+                raise ValueError(t("camera_unsupported_format"))
             image_bytes = base64.b64decode(encoded_image, validate=True)
             if len(image_bytes) == 0:
                 st.error(t("capture_empty"))
@@ -459,7 +441,7 @@ with col1:
                 st.session_state.rear_camera_value = camera_data
                 st.session_state.uploaded_image = image
                 st.session_state.image_bytes = image_bytes
-                st.session_state.uploaded_image_path = None
+                st.session_state.uploaded_image_path = f"capture{extension}"
         except (ValueError, binascii.Error) as e:
             st.error(t("capture_error", error=str(e)))
         except Exception as e:
@@ -505,9 +487,9 @@ if st.session_state.get("uploaded_image") is not None:
     st.markdown(t("analyzed_image"))
     # Use image_bytes instead of PIL object to avoid format issues
     if 'image_bytes' in st.session_state and st.session_state.image_bytes:
-        st.image(st.session_state.image_bytes, width=None)
+        st.image(st.session_state.image_bytes)
     elif st.session_state.uploaded_image is not None:
-        st.image(st.session_state.uploaded_image, width=None)
+        st.image(st.session_state.uploaded_image)
 
     mode_labels = {
         "auto": t("mode_auto"),
@@ -570,16 +552,17 @@ if st.session_state.get("uploaded_image") is not None:
                     
                     # Save the analyzed image to prediction_logs folder
                     pred_disease = diagnosis.get("predicted_disease", "Unknown")
+                    if diagnosis.get("is_unknown", False) or not pred_disease:
+                        pred_disease = "UNKNOWN DISEASE"
                     confidence   = diagnosis.get("predicted_similarity") or diagnosis.get("confidence")
-                    if pred_disease and pred_disease != "UNKNOWN DISEASE":
-                        save_analyzed_image(
-                            image,
-                            pred_disease,
-                            confidence,
-                            diagnosis,
-                            original_bytes=st.session_state.get("image_bytes"),
-                            original_filename=st.session_state.get("uploaded_image_path"),
-                        )
+                    save_analyzed_image(
+                        image,
+                        pred_disease,
+                        confidence,
+                        diagnosis,
+                        original_bytes=st.session_state.get("image_bytes"),
+                        original_filename=st.session_state.get("uploaded_image_path"),
+                    )
                 
             except Exception as e:
                 st.error(t("analysis_error", error=str(e)))
@@ -597,23 +580,18 @@ if st.session_state.get("show_results", False) and "detection_result" in st.sess
     neighbors      = diagnosis.get("neighbors", [])
     confidence     = diagnosis.get("predicted_similarity")
     confidence_pct = diagnosis.get("confidence_pct", f"{confidence*100:.1f}%" if confidence else "—")
-    quality        = diagnosis.get("quality", "—")
-    reliability    = diagnosis.get("reliability", "—")
-    crop           = diagnosis.get("crop", "—")
-    sci_name       = diagnosis.get("scientific_name", "—")
-    category       = diagnosis.get("category", "—")
-    conseil        = diagnosis.get("conseil", "")
+    quality        = diagnosis.get("quality", "—") if not is_unknown else "—"
+    reliability    = diagnosis.get("reliability", "—") if not is_unknown else "—"
+    crop           = diagnosis.get("crop", "—") if not is_unknown else "—"
+    sci_name       = diagnosis.get("scientific_name", "—") if not is_unknown else "—"
+    category       = diagnosis.get("category", "—") if not is_unknown else "—"
+    conseil        = diagnosis.get("conseil", "") if not is_unknown else ""
 
     st.subheader(t("probable_disease"))
 
     if is_unknown or not pred_disease or pred_disease == "UNKNOWN DISEASE":
         st.warning(f"{t('uncertain_result')} — {t('unknown_disease')}")
-        # Affiche quand même le top-3 pour aider l'utilisateur
-        top3 = diagnosis.get("top3", [])
-        if top3:
-            st.markdown(f"**{t('best_hypotheses')}**")
-            for item in top3:
-                st.markdown(f"- {item.get('display_name', item.get('disease', '?'))} — {item.get('confidence_pct', '')}")
+        st.caption(t("unknown_guidance"))
     else:
         st.markdown(f"## 🌿 {pred_disease}")
 
@@ -641,7 +619,7 @@ if st.session_state.get("show_results", False) and "detection_result" in st.sess
         st.info(conseil)
 
     # Load the base knowledge from JSON (deterministic source of truth)
-    if pred_disease and pred_disease != "UNKNOWN DISEASE" and load_disease_info:
+    if not is_unknown and pred_disease and pred_disease != "UNKNOWN DISEASE" and load_disease_info:
         disease_data = load_disease_info(
             pred_disease,
             allow_fuzzy=False,
@@ -654,7 +632,7 @@ if st.session_state.get("show_results", False) and "detection_result" in st.sess
             "cause": "",
             "management": [],
         }
-        if pred_disease and load_disease_info is None:
+        if not is_unknown and pred_disease and load_disease_info is None:
             st.info(t("disease_info_unavailable"))
 
     # ====== STEP 1: Show basic information ======
@@ -766,7 +744,7 @@ if st.session_state.get("show_results", False) and "detection_result" in st.sess
                 with col:
                     try:
                         ref_img = Image.open(img_path).convert("RGB")
-                        st.image(ref_img, width=None)
+                        st.image(ref_img)
                     except Exception:
                         st.warning(t("reference_image_unavailable"))
 
@@ -799,5 +777,6 @@ if st.session_state.get("show_results", False) and "detection_result" in st.sess
         ]:
             if key in st.session_state:
                 del st.session_state[key]
+        st.session_state.camera_widget_version += 1
         st.rerun()
 

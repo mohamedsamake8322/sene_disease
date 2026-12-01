@@ -7,35 +7,18 @@ from typing import Any, Dict, List
 import streamlit as st
 
 from utils.i18n import get_lang, language_selector
+from utils.theme import apply_theme
 
 
 st.set_page_config(page_title="Sènè Disease — Historique", page_icon="🖼️", layout="wide")
+apply_theme()
 language_selector(container="sidebar")
 is_french = get_lang() == "fr"
 project_root = Path(__file__).resolve().parents[1]
 history_root = project_root / "prediction_logs"
 
-st.markdown(
-    """
-    <style>
-    .history-hero {
-        padding: 1.5rem 1.8rem;
-        margin-bottom: 1.2rem;
-        border-radius: 18px;
-        background: linear-gradient(120deg, #e6f4ea, #eef5ff);
-        animation: arrive .45s ease-out;
-    }
-    @keyframes arrive {
-        from { opacity: 0; transform: translateY(8px); }
-        to { opacity: 1; transform: translateY(0); }
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
 title = "🖼️ Historique des photos" if is_french else "🖼️ Photo history"
-st.markdown(f'<div class="history-hero"><h1>{title}</h1></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="page-hero"><h1>{title}</h1></div>', unsafe_allow_html=True)
 st.caption(
     "Les images originales sont conservées sans redimensionnement. "
     "Sur l’hébergement Streamlit, les fichiers locaux peuvent être éphémères."
@@ -91,6 +74,6 @@ else:
         for column, entry in zip(columns, entries[start : start + 2]):
             with column:
                 with st.container(border=True):
-                    st.image(str(entry["path"]), use_container_width=True)
+                    st.image(str(entry["path"]))
                     st.markdown(f"**{entry['disease']}**")
                     st.caption(entry["timestamp"] or entry["path"].name)

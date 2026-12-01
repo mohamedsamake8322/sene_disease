@@ -230,7 +230,7 @@ with col1:
         )
         if uploaded_files:
             images = [Image.open(f).convert("RGB") for f in uploaded_files]
-            st.image(images, width=None, caption=[f"Image {i+1}" for i in range(len(images))])
+            st.image(images, caption=[f"Image {i+1}" for i in range(len(images))])
             selected = st.selectbox("Select image for diagnosis", range(len(images)),
                                     format_func=lambda x: f"Image {x+1}")
             image = images[selected] if images else None
@@ -240,7 +240,7 @@ with col1:
         uploaded_file = st.file_uploader("Upload plant image", type=["jpg", "jpeg", "png", "bmp"])
         if uploaded_file:
             image = Image.open(uploaded_file).convert("RGB")
-            st.image(image, width=None, caption="Uploaded Image")
+            st.image(image, caption="Uploaded Image")
         else:
             image = None
 

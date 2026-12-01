@@ -7,7 +7,7 @@
    ```toml
    SUPABASE_URL = "https://<project-ref>.supabase.co"
    SUPABASE_ANON_KEY = "<publishable-or-anon-key>"
-   FACEBOOK_COMMUNITY_URL = "https://www.facebook.com/<votre-page>"
+   FACEBOOK_COMMUNITY_URL = "https://www.facebook.com/share/1NihohX5Qc/"
    ```
 
 4. N’ajoutez jamais la clé `service_role` aux secrets utilisés par l’application.
@@ -15,6 +15,7 @@
 5. Pour accorder le badge expert, un administrateur doit modifier `role` dans
    `community_profiles` depuis l’interface d’administration Supabase.
 
-Les discussions peuvent être lues publiquement ; la connexion par e-mail est
+Le lien Facebook fourni par le propriétaire est intégré par défaut ; vous pouvez
+le remplacer avec `FACEBOOK_COMMUNITY_URL`. Les discussions peuvent être lues publiquement ; la connexion par e-mail est
 nécessaire pour publier ou répondre. Les pièces jointes et la modération depuis
 l’interface administrateur sont à ajouter dans une étape suivante.

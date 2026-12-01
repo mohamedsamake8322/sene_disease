@@ -8,33 +8,16 @@ import streamlit as st
 
 from services.community_service import CommunityError, CommunityService
 from utils.i18n import get_lang, language_selector
+from utils.theme import apply_theme
 
 
 st.set_page_config(page_title="Sènè Disease — Communauté", page_icon="🤝", layout="wide")
-
-st.markdown(
-    """
-    <style>
-    .community-hero {
-        padding: 1.6rem 1.8rem;
-        margin: 0 0 1.2rem;
-        border-radius: 18px;
-        background: linear-gradient(120deg, #e6f4ea, #eef5ff);
-        animation: arrive .45s ease-out;
-    }
-    @keyframes arrive {
-        from { opacity: 0; transform: translateY(8px); }
-        to { opacity: 1; transform: translateY(0); }
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+apply_theme()
 
 language_selector(container="sidebar")
 IS_FR = get_lang() == "fr"
 TEXT = {
-    "title": "🤝 Farmers Community" if IS_FR else "🤝 Farmers Community",
+    "title": "🤝 Communauté agricole" if IS_FR else "🤝 Farmers Community",
     "tagline": (
         "Le savoir agricole se partage. Échangez avec les producteurs et les experts."
         if IS_FR
@@ -108,7 +91,7 @@ def _read_config() -> Dict[str, str]:
         "facebook": str(
             secrets.get("FACEBOOK_COMMUNITY_URL")
             or os.getenv("FACEBOOK_COMMUNITY_URL")
-            or ""
+            or "https://www.facebook.com/share/1NihohX5Qc/"
         ).strip(),
     }
 
@@ -239,7 +222,7 @@ def _topic_label(value: Any) -> str:
 
 
 st.markdown(
-    f'<div class="community-hero"><h1>{TEXT["title"]}</h1><p>{TEXT["tagline"]}</p></div>',
+    f'<div class="page-hero"><h1>{TEXT["title"]}</h1><p>{TEXT["tagline"]}</p></div>',
     unsafe_allow_html=True,
 )
 
@@ -262,8 +245,7 @@ if service is None:
     st.info(TEXT["setup"])
     st.code(
         'SUPABASE_URL = "https://<project>.supabase.co"\n'
-        'SUPABASE_ANON_KEY = "<publishable-anon-key>"\n'
-        'FACEBOOK_COMMUNITY_URL = "https://facebook.com/<votre-page>"',
+        'SUPABASE_ANON_KEY = "<publishable-anon-key>"',
         language="toml",
     )
     st.caption(TEXT["setup_help"])

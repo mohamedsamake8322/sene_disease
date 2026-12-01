@@ -6,6 +6,7 @@ FastAPI endpoint for plant disease diagnosis using DINOv2.
 from fastapi import FastAPI, File, Form, UploadFile, HTTPException
 from PIL import Image
 import io
+import math
 import torch
 from typing import Literal
 
@@ -27,6 +28,15 @@ app = FastAPI(
 model: model_core.F2Model | None = None
 idx_to_class: list[str] | None = None
 device: torch.device | None = None
+DEFAULT_UNKNOWN_THRESHOLD = 0.55
+
+
+def is_prediction_uncertain(confidence: float, threshold: float) -> bool:
+    if not math.isfinite(confidence) or not 0 <= confidence <= 1:
+        raise ValueError("La confiance doit être comprise entre 0 et 1.")
+    if not math.isfinite(threshold) or not 0 <= threshold <= 1:
+        raise ValueError("unknown_threshold doit être compris entre 0 et 1.")
+    return confidence < threshold
 
 
 def load_model_once():
@@ -89,6 +99,7 @@ async def predict(
     file: UploadFile = File(...),
     mode: Literal["auto", "disease", "insect", "all"] = Form("auto"),
     culture: str = Form(""),
+    unknown_threshold: float = Form(DEFAULT_UNKNOWN_THRESHOLD),
 ):
     """
     Predict plant disease from image.
@@ -100,6 +111,11 @@ async def predict(
         raise HTTPException(status_code=503, detail="Model not loaded. Please check server logs.")
 
     try:
+        if not math.isfinite(unknown_threshold) or not 0 <= unknown_threshold <= 1:
+            raise HTTPException(
+                status_code=422,
+                detail="unknown_threshold must be between 0 and 1.",
+            )
         if not file.content_type or not file.content_type.startswith("image/"):
             raise HTTPException(status_code=400, detail="File must be an image")
 
@@ -130,15 +146,14 @@ async def predict(
             for r in result["topk_prototypes"][:3]
         ]
 
-        # Seuil provisoire à recalibrer sur des photos de terrain F2.
-        UNCERTAIN_THRESHOLD = 0.30
-        is_uncertain = confidence < UNCERTAIN_THRESHOLD
+        is_uncertain = is_prediction_uncertain(confidence, unknown_threshold)
 
         return {
             "diagnostic": pred_disease,
             "confidence": confidence,
             "confidence_pct": f"{confidence*100:.1f}%",
             "is_uncertain": is_uncertain,
+            "confidence_threshold": unknown_threshold,
             "top3": top3,
             # Champs conserves pour compatibilite avec d'anciens appelants
             "predicted_disease": pred_disease,

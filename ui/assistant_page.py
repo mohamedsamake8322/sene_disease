@@ -3,34 +3,18 @@
 import streamlit as st
 
 from utils.i18n import get_lang, language_selector
+from utils.theme import apply_theme
 
 
 st.set_page_config(page_title="Sènè Disease — Assistance", page_icon="💬", layout="wide")
+apply_theme()
 language_selector(container="sidebar")
 is_french = get_lang() == "fr"
-
-st.markdown(
-    """
-    <style>
-    .assistant-hero {
-        padding: 1.7rem 2rem;
-        border-radius: 20px;
-        background: linear-gradient(120deg, #e6f4ea, #eef5ff);
-        animation: arrive .45s ease-out;
-    }
-    @keyframes arrive {
-        from { opacity: 0; transform: translateY(8px); }
-        to { opacity: 1; transform: translateY(0); }
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
 
 if is_french:
     st.markdown(
         """
-        <div class="assistant-hero">
+        <div class="page-hero">
           <h1>💬 Assistance agronomique</h1>
           <p>Un espace pour poser vos questions et recevoir des réponses utiles, sourcées et adaptées aux cultures locales.</p>
         </div>
@@ -51,7 +35,7 @@ if is_french:
 else:
     st.markdown(
         """
-        <div class="assistant-hero">
+        <div class="page-hero">
           <h1>💬 Agronomic assistance</h1>
           <p>A place to ask questions and receive useful, sourced guidance adapted to local crops.</p>
         </div>

@@ -37,6 +37,7 @@
     <script>
       const root = document.getElementById("root");
       let currentValue = null;
+      let currentVersion = null;
       let currentArgs = {};
 
       function send(type, extra) {
@@ -63,8 +64,8 @@
         input.addEventListener("change", () => {
           const file = input.files && input.files[0];
           if (!file) return;
-          if (file.size > 12 * 1024 * 1024) {
-            renderError(currentArgs.sizeError || "Image is too large (12 MB maximum).");
+          if (file.size > 25 * 1024 * 1024) {
+            renderError(currentArgs.size_error || "Image is too large (25 MB maximum).");
             return;
           }
           const reader = new FileReader();
@@ -74,15 +75,15 @@
             render();
             send("streamlit:setComponentValue", { value: currentValue });
           };
-          reader.onerror = () => renderError(currentArgs.readError || "Could not read the photo.");
+          reader.onerror = () => renderError(currentArgs.read_error || "Could not read the photo.");
           reader.readAsDataURL(file);
         });
 
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = currentValue
-          ? (currentArgs.retakeLabel || currentArgs.buttonLabel || "📷 Take another photo")
-          : (currentArgs.buttonLabel || "📷 Open the rear camera");
+          ? (currentArgs.retake_label || currentArgs.button_label || "📷 Take another photo")
+          : (currentArgs.button_label || "📷 Open the rear camera");
         button.addEventListener("click", () => {
           input.value = "";
           input.click();
@@ -90,13 +91,13 @@
 
         const help = document.createElement("p");
         help.className = "help";
-        help.textContent = currentArgs.helpText || "";
+        help.textContent = currentArgs.help_text || "";
 
         card.append(button, input, help);
         if (currentValue) {
           const preview = document.createElement("img");
           preview.src = currentValue;
-          preview.alt = currentArgs.previewAlt || "Captured photo";
+          preview.alt = currentArgs.preview_alt || "Captured photo";
           card.append(preview);
         }
         root.append(card);
@@ -116,11 +117,25 @@
         const data = event.data;
         if (!data || data.type !== "streamlit:render") return;
         currentArgs = data.args || {};
-        currentValue = currentArgs.value || null;
+        if (currentArgs.version !== currentVersion) {
+          currentVersion = currentArgs.version;
+          currentValue = currentArgs.value || null;
+        } else if (currentArgs.value) {
+          currentValue = currentArgs.value;
+        }
         render();
       });
 
-      send("streamlit:componentReady", { apiVersion: 1 });
+      window.addEventListener(
+        "load",
+        () => {
+          window.setTimeout(
+            () => send("streamlit:componentReady", { apiVersion: 1 }),
+            100
+          );
+        },
+        { once: true }
+      );
     </script>
   </body>
 </html>
