@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      :root { font-family: system-ui, sans-serif; color: #23352b; }
+      body { margin: 0; }
+      .camera-card {
+        display: grid;
+        gap: 12px;
+        padding: 14px;
+        border: 1px solid #dce7dc;
+        border-radius: 14px;
+        background: #fff;
+      }
+      button {
+        min-height: 44px;
+        padding: 10px 14px;
+        border: 0;
+        border-radius: 10px;
+        background: #18764a;
+        color: #fff;
+        font: inherit;
+        font-weight: 650;
+        cursor: pointer;
+      }
+      button:focus-visible { outline: 3px solid #f2bd47; outline-offset: 2px; }
+      .help, .error { margin: 0; font-size: 13px; }
+      .help { color: #526357; }
+      .error { color: #b42318; }
+      img { display: block; width: 100%; max-height: 360px; object-fit: contain; border-radius: 10px; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      const root = document.getElementById("root");
+      let currentValue = null;
+      let currentArgs = {};
+
+      function send(type, extra) {
+        window.parent.postMessage(
+          Object.assign({ isStreamlitMessage: true, type }, extra || {}),
+          "*"
+        );
+      }
+
+      function setHeight() {
+        send("streamlit:setFrameHeight", { height: document.body.scrollHeight });
+      }
+
+      function render() {
+        root.replaceChildren();
+        const card = document.createElement("div");
+        card.className = "camera-card";
+
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/*";
+        input.setAttribute("capture", "environment");
+        input.hidden = true;
+        input.addEventListener("change", () => {
+          const file = input.files && input.files[0];
+          if (!file) return;
+          if (file.size > 12 * 1024 * 1024) {
+            renderError(currentArgs.sizeError || "Image is too large (12 MB maximum).");
+            return;
+          }
+          const reader = new FileReader();
+          reader.onload = () => {
+            if (typeof reader.result !== "string") return;
+            currentValue = reader.result;
+            render();
+            send("streamlit:setComponentValue", { value: currentValue });
+          };
+          reader.onerror = () => renderError(currentArgs.readError || "Could not read the photo.");
+          reader.readAsDataURL(file);
+        });
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = currentValue
+          ? (currentArgs.retakeLabel || currentArgs.buttonLabel || "📷 Take another photo")
+          : (currentArgs.buttonLabel || "📷 Open the rear camera");
+        button.addEventListener("click", () => {
+          input.value = "";
+          input.click();
+        });
+
+        const help = document.createElement("p");
+        help.className = "help";
+        help.textContent = currentArgs.helpText || "";
+
+        card.append(button, input, help);
+        if (currentValue) {
+          const preview = document.createElement("img");
+          preview.src = currentValue;
+          preview.alt = currentArgs.previewAlt || "Captured photo";
+          card.append(preview);
+        }
+        root.append(card);
+        setHeight();
+      }
+
+      function renderError(message) {
+        render();
+        const error = document.createElement("p");
+        error.className = "error";
+        error.textContent = message;
+        root.querySelector(".camera-card").append(error);
+        setHeight();
+      }
+
+      window.addEventListener("message", (event) => {
+        const data = event.data;
+        if (!data || data.type !== "streamlit:render") return;
+        currentArgs = data.args || {};
+        currentValue = currentArgs.value || null;
+        render();
+      });
+
+      send("streamlit:componentReady", { apiVersion: 1 });
+    </script>
+  </body>
+</html>
