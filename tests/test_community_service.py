@@ -11,7 +11,7 @@ class CommunityServiceTests(unittest.TestCase):
             "test-anon-key",
         )
 
-    def test_list_posts_uses_public_read_policy_and_returns_records(self):
+    def test_list_posts_uses_public_key_without_misusing_it_as_user_token(self):
         response = Mock(ok=True, content=b"[]")
         response.json.return_value = [
             {"id": "post-1", "title": "Tomate"}
@@ -25,10 +25,7 @@ class CommunityServiceTests(unittest.TestCase):
         self.assertEqual(posts[0]["id"], "post-1")
         call = request.call_args.kwargs
         self.assertEqual(call["headers"]["apikey"], "test-anon-key")
-        self.assertEqual(
-            call["headers"]["Authorization"],
-            "Bearer test-anon-key",
-        )
+        self.assertNotIn("Authorization", call["headers"])
         self.assertEqual(call["params"]["topic"], "eq.disease")
 
     def test_create_post_sends_authenticated_content(self):

@@ -40,10 +40,9 @@ class CommunityService:
         json_body: Optional[Dict[str, Any]] = None,
         prefer: Optional[str] = None,
     ) -> Any:
-        headers = {
-            "apikey": self.anon_key,
-            "Authorization": f"Bearer {access_token or self.anon_key}",
-        }
+        headers = {"apikey": self.anon_key}
+        if access_token:
+            headers["Authorization"] = f"Bearer {access_token}"
         if json_body is not None:
             headers["Content-Type"] = "application/json"
         if prefer:

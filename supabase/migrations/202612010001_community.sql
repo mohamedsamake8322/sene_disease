@@ -12,19 +12,23 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+    profile_name text;
 begin
+    profile_name := left(
+        coalesce(
+            nullif(trim(new.raw_user_meta_data ->> 'display_name'), ''),
+            nullif(split_part(coalesce(new.email, ''), '@', 1), ''),
+            'Producteur'
+        ),
+        50
+    );
+    if char_length(profile_name) < 2 then
+        profile_name := 'Producteur';
+    end if;
+
     insert into public.community_profiles (user_id, display_name)
-    values (
-        new.id,
-        left(
-            coalesce(
-                nullif(trim(new.raw_user_meta_data ->> 'display_name'), ''),
-                nullif(split_part(coalesce(new.email, ''), '@', 1), ''),
-                'Producteur'
-            ),
-            50
-        )
-    )
+    values (new.id, profile_name)
     on conflict (user_id) do nothing;
     return new;
 end;
