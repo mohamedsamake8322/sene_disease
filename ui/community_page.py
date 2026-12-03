@@ -1,5 +1,6 @@
 """Producer discussions backed by Supabase Auth and PostgREST."""
 
+import html
 import os
 import time
 from typing import Any, Dict, Optional
@@ -7,12 +8,101 @@ from typing import Any, Dict, Optional
 import streamlit as st
 
 from services.community_service import CommunityError, CommunityService
+from services.community_feed import filter_posts
 from utils.i18n import get_lang, language_selector
 from utils.theme import apply_theme
 
 
 st.set_page_config(page_title="Sènè Disease — Communauté", page_icon="🤝", layout="wide")
 apply_theme()
+st.markdown(
+    """
+    <style>
+    .community-intro {
+        position: relative;
+        overflow: hidden;
+    }
+    .community-intro::after {
+        content: "🌱";
+        position: absolute;
+        right: 2rem;
+        bottom: .1rem;
+        font-size: 4.5rem;
+        opacity: .13;
+        transform: rotate(-12deg);
+        pointer-events: none;
+    }
+    .community-eyebrow {
+        margin-bottom: .35rem !important;
+        color: #18764a !important;
+        font-size: .76rem;
+        font-weight: 750;
+        letter-spacing: .12em;
+        text-transform: uppercase;
+    }
+    .community-feed-card {
+        padding: 1.15rem 1.3rem;
+        margin: .2rem 0 .65rem;
+        border: 1px solid rgba(32, 76, 49, .12);
+        border-radius: 16px;
+        background: linear-gradient(145deg, #ffffff, #f8fbf7);
+        box-shadow: 0 5px 18px rgba(37, 73, 52, .055);
+        transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+        animation: community-enter .32s ease-out both;
+    }
+    .community-feed-card:hover {
+        transform: translateY(-2px);
+        border-color: rgba(24, 118, 74, .3);
+        box-shadow: 0 10px 24px rgba(37, 73, 52, .1);
+    }
+    .community-feed-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .45rem;
+        margin-bottom: .65rem;
+        color: #637368;
+        font-size: .78rem;
+    }
+    .community-pill {
+        display: inline-block;
+        padding: .22rem .58rem;
+        border: 1px solid #dcebe0;
+        border-radius: 999px;
+        background: #edf6ef;
+        color: #286044;
+        font-weight: 650;
+    }
+    .community-feed-card h3 {
+        margin: .15rem 0 .55rem;
+        color: #193d2b !important;
+        font-size: 1.18rem;
+        line-height: 1.4;
+    }
+    .community-feed-copy {
+        margin: 0;
+        color: #3e5145 !important;
+        font-size: .94rem;
+        line-height: 1.65;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+    .community-feed-author {
+        margin-top: .9rem;
+        color: #64746a;
+        font-size: .82rem;
+    }
+    @keyframes community-enter {
+        from { opacity: 0; transform: translateY(7px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .community-feed-card { animation: none; transition: none; }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 language_selector(container="sidebar")
 IS_FR = get_lang() == "fr"
@@ -55,11 +145,22 @@ TEXT = {
     "login_to_post": "Connectez-vous pour publier ou répondre." if IS_FR else "Sign in to post or reply.",
     "discussions": "🌾 Discussions récentes" if IS_FR else "🌾 Recent discussions",
     "no_posts": "Aucune discussion pour le moment. Lancez le premier échange !" if IS_FR else "No discussions yet. Start the first conversation!",
+    "no_results": "Aucune discussion ne correspond à ces filtres. Modifiez la recherche ou les filtres." if IS_FR else "No discussions match these filters. Try changing your search or filters.",
     "open_thread": "💬 Ouvrir la discussion" if IS_FR else "💬 Open discussion",
     "replies": "Réponses" if IS_FR else "Replies",
     "reply": "Votre réponse" if IS_FR else "Your reply",
     "send_reply": "Envoyer la réponse" if IS_FR else "Send reply",
     "choose_topic": "Tous les thèmes" if IS_FR else "All topics",
+    "choose_crop": "Toutes les cultures" if IS_FR else "All crops",
+    "filter_crop": "Culture" if IS_FR else "Crop",
+    "search_posts": "🔎 Rechercher dans les discussions récentes" if IS_FR else "🔎 Search recent discussions",
+    "search_help": "La recherche porte sur les 40 discussions les plus récentes." if IS_FR else "Search covers the 40 most recent discussions.",
+    "sort_by": "Trier par" if IS_FR else "Sort by",
+    "sort_recent": "Plus récentes" if IS_FR else "Most recent",
+    "sort_oldest": "Plus anciennes" if IS_FR else "Oldest",
+    "results_count": "{count} discussion trouvée" if IS_FR else "{count} discussion found",
+    "results_count_plural": "{count} discussions trouvées" if IS_FR else "{count} discussions found",
+    "join_prompt": "Une question sur une culture, une maladie ou une pratique ? Partage ton expérience avec la communauté." if IS_FR else "Have a question about a crop, disease, or practice? Share your experience with the community.",
     "public_note": (
         "Les discussions sont visibles publiquement. Une connexion est nécessaire pour publier."
         if IS_FR
@@ -222,7 +323,8 @@ def _topic_label(value: Any) -> str:
 
 
 st.markdown(
-    f'<div class="page-hero"><h1>{TEXT["title"]}</h1><p>{TEXT["tagline"]}</p></div>',
+    f'<div class="page-hero community-intro"><p class="community-eyebrow">SÈNÈ DISEASE · COMMUNITY</p>'
+    f'<h1>{TEXT["title"]}</h1><p>{TEXT["tagline"]}</p></div>',
     unsafe_allow_html=True,
 )
 
@@ -232,6 +334,7 @@ if config["facebook"]:
 else:
     st.caption("Configurez `FACEBOOK_COMMUNITY_URL` pour afficher le lien Facebook.")
 st.caption(TEXT["public_note"])
+st.caption(TEXT["join_prompt"])
 st.divider()
 
 try:
@@ -253,10 +356,6 @@ if service is None:
     raise RuntimeError("Supabase is required to continue.")
 
 access_token = _render_auth(service)
-topic_labels: Dict[str, Optional[str]] = {TEXT["choose_topic"]: None}
-topic_labels.update({label: topic for topic, label in TOPICS.items()})
-selected_label = st.selectbox(TEXT["topic"], list(topic_labels), key="community_topic_filter")
-selected_topic = topic_labels[selected_label]
 
 if access_token:
     with st.expander(TEXT["new_post"], expanded=False):
@@ -282,38 +381,104 @@ else:
 
 st.subheader(TEXT["discussions"])
 try:
-    posts = service.list_posts(access_token, selected_topic)
+    posts = service.list_posts(access_token)
 except CommunityError as exc:
     st.error(str(exc))
     st.stop()
     raise RuntimeError("Could not load community discussions.")
 
+topic_labels: Dict[str, Optional[str]] = {TEXT["choose_topic"]: None}
+topic_labels.update({label: topic for topic, label in TOPICS.items()})
+crops = sorted(
+    {
+        str(post["crop"]).strip()
+        for post in posts
+        if post.get("crop") and str(post["crop"]).strip()
+    },
+    key=str.casefold,
+)
+filter_search_col, filter_topic_col, filter_crop_col = st.columns([1.5, 1, 1])
+with filter_search_col:
+    search_query = st.text_input(
+        TEXT["search_posts"],
+        key="community_search",
+        help=TEXT["search_help"],
+    )
+with filter_topic_col:
+    selected_topic_label = st.selectbox(
+        TEXT["topic"],
+        list(topic_labels),
+        key="community_topic_filter",
+    )
+with filter_crop_col:
+    selected_crop_label = st.selectbox(
+        TEXT["filter_crop"],
+        [TEXT["choose_crop"]] + crops,
+        key="community_crop_filter",
+    )
+
+sort_label = st.radio(
+    TEXT["sort_by"],
+    [TEXT["sort_recent"], TEXT["sort_oldest"]],
+    horizontal=True,
+    key="community_sort_order",
+)
+selected_topic = topic_labels[selected_topic_label]
+selected_crop = None if selected_crop_label == TEXT["choose_crop"] else selected_crop_label
+visible_posts = filter_posts(
+    posts,
+    query=search_query,
+    topic=selected_topic,
+    crop=selected_crop,
+    oldest_first=sort_label == TEXT["sort_oldest"],
+)
+
 if not posts:
     st.info(TEXT["no_posts"])
+elif not visible_posts:
+    st.info(TEXT["no_results"])
+else:
+    count_text = (
+        TEXT["results_count"]
+        if len(visible_posts) == 1
+        else TEXT["results_count_plural"]
+    )
+    st.caption(count_text.format(count=len(visible_posts)))
 
 selected_post_id = st.session_state.get("community_selected_post")
 if not isinstance(selected_post_id, str):
     selected_post_id = None
-for post in posts:
-    with st.container(border=True):
-        st.markdown(f"### {post.get('title', '')}")
-        st.caption(
-            f"👤 {_author_name(post)}  ·  "
-            f"🏷️ {_topic_label(post.get('topic'))}"
-            + (f"  ·  🌱 {post['crop']}" if post.get("crop") else "")
-            + (f"  ·  {str(post.get('created_at', ''))[:10]}" if post.get("created_at") else "")
-        )
-        st.write(post.get("body", ""))
-        if st.button(
-            TEXT["open_thread"],
-            key=f"community_open_{post['id']}",
-            type="secondary",
-        ):
-            st.session_state["community_selected_post"] = post["id"]
-            st.rerun()
+for index, post in enumerate(visible_posts):
+    title = html.escape(str(post.get("title") or ""))
+    body = html.escape(str(post.get("body") or ""))
+    topic = html.escape(_topic_label(post.get("topic")))
+    crop = html.escape(str(post.get("crop") or ""))
+    author = html.escape(_author_name(post))
+    created_at = html.escape(str(post.get("created_at") or "")[:10])
+    metadata = f'<span class="community-pill">{topic}</span>'
+    if crop:
+        metadata += f'<span class="community-pill">🌱 {crop}</span>'
+    st.markdown(
+        f'<article class="community-feed-card" style="animation-delay:{min(index, 8) * 35}ms">'
+        f'<div class="community-feed-meta">{metadata}</div>'
+        f'<h3>{title}</h3><p class="community-feed-copy">{body}</p>'
+        f'<div class="community-feed-author">👤 {author} · {created_at}</div>'
+        "</article>",
+        unsafe_allow_html=True,
+    )
+    if st.button(
+        TEXT["open_thread"],
+        key=f"community_open_{post['id']}",
+        type="secondary",
+    ):
+        st.session_state["community_selected_post"] = post["id"]
+        st.rerun()
 
 if selected_post_id:
-    current_post = next((post for post in posts if post.get("id") == selected_post_id), None)
+    current_post = next(
+        (post for post in posts if post.get("id") == selected_post_id),
+        None,
+    )
     if current_post is None:
         st.session_state.pop("community_selected_post", None)
     else:
