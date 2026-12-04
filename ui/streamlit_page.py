@@ -638,6 +638,7 @@ if st.session_state.get("show_results", False) and "detection_result" in st.sess
     diagnosis = st.session_state.detection_result
 
     st.markdown("---")
+    st.subheader(t("diagnosis_heading"))
     st.success(t("analysis_done"))
 
     pred_disease   = diagnosis.get("predicted_disease")
@@ -700,7 +701,25 @@ if st.session_state.get("show_results", False) and "detection_result" in st.sess
         if not is_unknown and pred_disease and load_disease_info is None:
             st.info(t("disease_info_unavailable"))
 
+    # Show comparison photos before the descriptive information.
+    if not is_unknown and pred_disease:
+        st.markdown("---")
+        st.markdown(t("visual_confirmation"))
+        light_images = _get_light_images_for_disease(pred_disease, max_images=4)
+        if light_images:
+            cols = st.columns(2)
+            for idx, img_path in enumerate(light_images):
+                with cols[idx % len(cols)]:
+                    try:
+                        ref_img = Image.open(img_path).convert("RGB")
+                        st.image(ref_img)
+                    except Exception:
+                        st.warning(t("reference_image_unavailable"))
+        else:
+            st.caption(t("visual_confirmation_pending"))
+
     # ====== STEP 1: Show basic information ======
+    st.markdown(f"### {t('descriptive_sheet')}")
     if disease_data.get("description"):
         st.markdown(f"### {t('description')}")
         st.write(disease_data["description"])
@@ -795,38 +814,25 @@ if st.session_state.get("show_results", False) and "detection_result" in st.sess
         if source_file:
             st.caption(f"🔗 {t('source', source=source_file)}")
 
-    # Visual confirmation: 3–4 images from dataset_light for the predicted class
-    if not is_unknown and pred_disease:
-        st.markdown("---")
-        st.markdown(t("visual_confirmation"))
-
-        light_images = _get_light_images_for_disease(pred_disease, max_images=4)
-
-        if light_images:
-            cols = st.columns(min(3, len(light_images)))
-            for idx, img_path in enumerate(light_images):
-                col = cols[idx % len(cols)]
-                with col:
-                    try:
-                        ref_img = Image.open(img_path).convert("RGB")
-                        st.image(ref_img)
-                    except Exception:
-                        st.warning(t("reference_image_unavailable"))
-
-        # Optional: generate an AI explanation for the predicted disease
-        if "image_for_explanation" in st.session_state and generate_explanation_for_image:
-            if st.checkbox(t("ai_explanation"), value=False):
-                with st.spinner(t("ai_explanation_spinner")):
-                    try:
-                        explanation = generate_explanation_for_image(
-                            st.session_state.image_for_explanation,
-                            pred_disease,
-                            language_code=get_lang(),
-                        )
-                        st.markdown(t("ai_explanation_heading"))
-                        st.write(explanation)
-                    except Exception as e:
-                        st.error(t("ai_explanation_error", error=str(e)))
+    # Optional: generate an AI explanation for the predicted disease.
+    if (
+        not is_unknown
+        and pred_disease
+        and "image_for_explanation" in st.session_state
+        and generate_explanation_for_image
+    ):
+        if st.checkbox(t("ai_explanation"), value=False):
+            with st.spinner(t("ai_explanation_spinner")):
+                try:
+                    explanation = generate_explanation_for_image(
+                        st.session_state.image_for_explanation,
+                        pred_disease,
+                        language_code=get_lang(),
+                    )
+                    st.markdown(t("ai_explanation_heading"))
+                    st.write(explanation)
+                except Exception as e:
+                    st.error(t("ai_explanation_error", error=str(e)))
 
     # Button for new detection
     if st.button(t("new_detection"), use_container_width=True):
