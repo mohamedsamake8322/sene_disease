@@ -38,6 +38,7 @@ import requests
 from utils.i18n import get_lang, language_selector, t
 from utils.rear_camera import rear_camera_input
 from utils.theme import apply_theme
+from ui.tools_page import render_tools_section
 
 try:
     from ecran import CULTURES_FR
@@ -403,170 +404,233 @@ st.session_state["api_base_url"] = (
     os.getenv("API_URL") or API_BASE_URL
 ).strip().rstrip("/")
 
-# Capture/upload area
-col1, col2 = st.columns([1, 1])
+# Capture/upload area stays out of the way while the selected photo is being reviewed.
+if st.session_state.get("uploaded_image") is None:
+    col1, col2 = st.columns([1, 1])
 
-with col1:
-    st.subheader(t("take_photo"))
-    camera_data = rear_camera_input(
-        value=st.session_state.get("rear_camera_value"),
-        version=st.session_state.camera_widget_version,
-        key=f"sene_rear_camera_{st.session_state.camera_widget_version}",
-        button_label=t("camera_rear_button"),
-        help_text=t("camera_rear_help"),
-        retake_label=t("camera_retake_button"),
-        size_error=t("camera_size_error"),
-        read_error=t("camera_read_error"),
-        preview_alt=t("camera_preview_alt"),
-    )
+    with col1:
+        st.subheader(t("take_photo"))
+        camera_data = rear_camera_input(
+            value=st.session_state.get("rear_camera_value"),
+            version=st.session_state.camera_widget_version,
+            key=f"sene_rear_camera_{st.session_state.camera_widget_version}",
+            button_label=t("camera_rear_button"),
+            help_text=t("camera_rear_help"),
+            retake_label=t("camera_retake_button"),
+            size_error=t("camera_size_error"),
+            read_error=t("camera_read_error"),
+            preview_alt=t("camera_preview_alt"),
+        )
 
-    if camera_data:
-        try:
-            media_type, encoded_image = camera_data.split(",", maxsplit=1)
-            if not media_type.lower().startswith("data:image/"):
-                raise ValueError(t("camera_invalid_image"))
-            image_type = media_type[5:].split(";", maxsplit=1)[0].lower()
-            extension = {
-                "image/jpeg": ".jpg",
-                "image/png": ".png",
-                "image/webp": ".webp",
-            }.get(image_type)
-            if extension is None:
-                raise ValueError(t("camera_unsupported_format"))
-            image_bytes = base64.b64decode(encoded_image, validate=True)
-            if len(image_bytes) == 0:
-                st.error(t("capture_empty"))
-            else:
-                image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-                st.session_state.rear_camera_value = camera_data
-                st.session_state.uploaded_image = image
-                st.session_state.image_bytes = image_bytes
-                st.session_state.uploaded_image_path = f"capture{extension}"
-        except (ValueError, binascii.Error) as e:
-            st.error(t("capture_error", error=str(e)))
-        except Exception as e:
-            st.error(t("capture_error", error=str(e)))
-
-with col2:
-    st.subheader(t("upload_image"))
-    uploaded_file = st.file_uploader(
-        t("choose_image"),
-        type=['jpg', 'jpeg', 'png', 'webp'],
-        label_visibility="collapsed"
-    )
-    
-    if uploaded_file:
-        try:
-            # Read the file bytes
-            uploaded_file.seek(0)  # Ensure we're at the beginning
-            image_bytes = uploaded_file.read()
-            
-            if not isinstance(image_bytes, bytes):
-                image_bytes = bytes(image_bytes)
-            
-            # Check that bytes are not empty
-            if len(image_bytes) == 0:
-                st.error(t("upload_empty"))
-            else:
-                # Open the image to display
-                image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-                st.session_state.uploaded_image = image
-                st.session_state.image_bytes = image_bytes
-                st.session_state.uploaded_image_path = uploaded_file.name
-                
-                # Reset the pointer for later use
-                uploaded_file.seek(0)
-        except Exception as e:
-            st.error(t("upload_error", error=str(e)))
-
-# Display the selected image and analysis options
-if st.session_state.get("uploaded_image") is not None:
-    st.markdown("---")
-    st.subheader(t("image_to_analyze"))
-    
-    st.markdown(t("analyzed_image"))
-    # Use image_bytes instead of PIL object to avoid format issues
-    if 'image_bytes' in st.session_state and st.session_state.image_bytes:
-        st.image(st.session_state.image_bytes)
-    elif st.session_state.uploaded_image is not None:
-        st.image(st.session_state.uploaded_image)
-
-    mode_labels = {
-        "auto": t("mode_auto"),
-        "disease": t("mode_disease"),
-        "insect": t("mode_insect"),
-        "all": t("mode_all"),
-    }
-    selected_mode = st.radio(
-        t("mode_heading"),
-        list(mode_labels),
-        format_func=mode_labels.get,
-        horizontal=True,
-        key="diagnostic_mode",
-    )
-    crop_options = [""] + _get_available_crops()
-    if len(crop_options) == 1:
-        st.info(t("crop_metadata_missing"))
-    selected_crop = st.selectbox(
-        t("crop_label"),
-        crop_options,
-        format_func=lambda crop_name: (
-            t("unknown_crop")
-            if not crop_name
-            else (
-                CULTURES_FR.get(crop_name, crop_name.replace("_", " ").capitalize())
-                if get_lang() == "fr"
-                else crop_name.replace("_", " ").capitalize()
-            )
-        ),
-        key="diagnostic_crop",
-    )
-    st.info(t("mode_pending"))
-    
-    # Detection button
-    if st.button(t("analyze_button"), type="primary", use_container_width=True):
-        with st.spinner(t("analysis_spinner")):
+        if camera_data:
             try:
-                # Open the image
-                image = Image.open(io.BytesIO(st.session_state.image_bytes)).convert("RGB")
-
-                if selected_mode == "disease" and not _is_plant_like(image):
-                    st.error(t("not_leaf_message"))
-                    st.session_state.show_results = False
+                media_type, encoded_image = camera_data.split(",", maxsplit=1)
+                if not media_type.lower().startswith("data:image/"):
+                    raise ValueError(t("camera_invalid_image"))
+                image_type = media_type[5:].split(";", maxsplit=1)[0].lower()
+                extension = {
+                    "image/jpeg": ".jpg",
+                    "image/png": ".png",
+                    "image/webp": ".webp",
+                }.get(image_type)
+                if extension is None:
+                    raise ValueError(t("camera_unsupported_format"))
+                image_bytes = base64.b64decode(encoded_image, validate=True)
+                if len(image_bytes) == 0:
+                    st.error(t("capture_empty"))
                 else:
-                    # Launch the metric learning pipeline
-                    diagnosis = diagnose_image(
-                        image,
-                        uploaded_image_path=st.session_state.get("uploaded_image_path"),
-                        k=5,
-                        unknown_threshold=0.55,
-                        diagnostic_mode=selected_mode,
-                        crop=selected_crop,
-                    )
-                    diagnosis["requested_mode"] = selected_mode
-                    diagnosis["selected_crop"] = selected_crop
-
-                    st.session_state.detection_result = diagnosis
-                    st.session_state.image_for_explanation = image
-                    st.session_state.show_results = True
-                    
-                    # Save the analyzed image to prediction_logs folder
-                    pred_disease = diagnosis.get("predicted_disease", "Unknown")
-                    if diagnosis.get("is_unknown", False) or not pred_disease:
-                        pred_disease = "UNKNOWN DISEASE"
-                    confidence   = diagnosis.get("predicted_similarity") or diagnosis.get("confidence")
-                    save_analyzed_image(
-                        image,
-                        pred_disease,
-                        confidence,
-                        diagnosis,
-                        original_bytes=st.session_state.get("image_bytes"),
-                        original_filename=st.session_state.get("uploaded_image_path"),
-                    )
-                
+                    image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+                    st.session_state.rear_camera_value = camera_data
+                    st.session_state.uploaded_image = image
+                    st.session_state.image_bytes = image_bytes
+                    st.session_state.uploaded_image_path = f"capture{extension}"
+            except (ValueError, binascii.Error) as e:
+                st.error(t("capture_error", error=str(e)))
             except Exception as e:
-                st.error(t("analysis_error", error=str(e)))
-                st.session_state.show_results = False
+                st.error(t("capture_error", error=str(e)))
+
+    with col2:
+        st.subheader(t("upload_image"))
+        uploaded_file = st.file_uploader(
+            t("choose_image"),
+            type=["jpg", "jpeg", "png", "webp"],
+            label_visibility="collapsed",
+            key=f"photo_upload_{st.session_state.camera_widget_version}",
+        )
+
+        if uploaded_file:
+            try:
+                uploaded_file.seek(0)
+                image_bytes = uploaded_file.read()
+                if not isinstance(image_bytes, bytes):
+                    image_bytes = bytes(image_bytes)
+                if len(image_bytes) == 0:
+                    st.error(t("upload_empty"))
+                else:
+                    image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+                    st.session_state.uploaded_image = image
+                    st.session_state.image_bytes = image_bytes
+                    st.session_state.uploaded_image_path = uploaded_file.name
+                    uploaded_file.seek(0)
+            except Exception as e:
+                st.error(t("upload_error", error=str(e)))
+
+    render_tools_section()
+
+# Display the selected image and confirm before starting inference.
+if (
+    st.session_state.get("uploaded_image") is not None
+    and not st.session_state.get("show_results", False)
+):
+    st.markdown(
+        """
+        <style>
+        @media (max-width: 768px) {
+            [data-testid="stHeader"], [data-testid="stSidebar"] { display: none; }
+            [data-testid="stAppViewContainer"] .block-container {
+                max-width: 100%; padding: 0 !important;
+            }
+            .st-key-photo_review {
+                position: fixed; z-index: 999; inset: 0; width: 100vw;
+                height: 100vh; height: 100dvh; overflow-y: auto;
+                padding: max(12px, env(safe-area-inset-top)) 14px
+                         max(14px, env(safe-area-inset-bottom));
+                background: #101510; color: #fff;
+            }
+            .st-key-photo_review h1, .st-key-photo_review h2, .st-key-photo_review h3,
+            .st-key-photo_review label,
+            .st-key-photo_review [data-testid="stWidgetLabel"],
+            .st-key-photo_review [data-testid="stExpander"] {
+                color: #fff !important;
+            }
+            .st-key-photo_review [data-testid="stImage"] img {
+                width: 100%; max-height: 54dvh; object-fit: contain;
+                border-radius: 12px; background: #050805;
+            }
+            .st-key-photo_actions {
+                position: sticky; bottom: -14px; z-index: 2;
+                padding: 10px 0 max(10px, env(safe-area-inset-bottom));
+                background: linear-gradient(transparent, #101510 22%);
+            }
+            .st-key-photo_actions button[kind="secondary"]
+            [data-testid="stMarkdownContainer"] p {
+                color: #203227 !important;
+            }
+            .st-key-photo_actions button[kind="primary"]
+            [data-testid="stMarkdownContainer"] p,
+            .st-key-photo_review [data-testid="stExpander"] p {
+                color: #fff !important;
+            }
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+    with st.container(key="photo_review"):
+        st.subheader(t("photo_review_label"))
+        if st.session_state.get("image_bytes"):
+            st.image(st.session_state.image_bytes)
+        else:
+            st.image(st.session_state.uploaded_image)
+
+        with st.expander(t("advanced_options")):
+            mode_labels = {
+                "auto": t("mode_auto"),
+                "disease": t("mode_disease"),
+                "insect": t("mode_insect"),
+                "all": t("mode_all"),
+            }
+            selected_mode = st.radio(
+                t("mode_heading"),
+                list(mode_labels),
+                format_func=mode_labels.get,
+                horizontal=True,
+                key="diagnostic_mode",
+            )
+            crop_options = [""] + _get_available_crops()
+            if len(crop_options) == 1:
+                st.info(t("crop_metadata_missing"))
+            selected_crop = st.selectbox(
+                t("crop_label"),
+                crop_options,
+                format_func=lambda crop_name: (
+                    t("unknown_crop")
+                    if not crop_name
+                    else (
+                        CULTURES_FR.get(crop_name, crop_name.replace("_", " ").capitalize())
+                        if get_lang() == "fr"
+                        else crop_name.replace("_", " ").capitalize()
+                    )
+                ),
+                key="diagnostic_crop",
+            )
+            st.info(t("mode_pending"))
+
+        with st.container(key="photo_actions"):
+            analyze_column, change_column = st.columns([1.5, 1])
+            analyze_clicked = analyze_column.button(
+                t("analyze_button"),
+                type="primary",
+                use_container_width=True,
+            )
+            change_clicked = change_column.button(
+                t("change_photo"),
+                use_container_width=True,
+            )
+
+        if change_clicked:
+            for key in [
+                "uploaded_image",
+                "image_bytes",
+                "uploaded_image_path",
+                "rear_camera_value",
+            ]:
+                st.session_state.pop(key, None)
+            st.session_state.camera_widget_version += 1
+            st.rerun()
+
+        if analyze_clicked:
+            with st.spinner(t("analysis_spinner")):
+                try:
+                    image = Image.open(io.BytesIO(st.session_state.image_bytes)).convert("RGB")
+
+                    if selected_mode == "disease" and not _is_plant_like(image):
+                        st.error(t("not_leaf_message"))
+                        st.session_state.show_results = False
+                    else:
+                        diagnosis = diagnose_image(
+                            image,
+                            uploaded_image_path=st.session_state.get("uploaded_image_path"),
+                            k=5,
+                            unknown_threshold=0.55,
+                            diagnostic_mode=selected_mode,
+                            crop=selected_crop,
+                        )
+                        diagnosis["requested_mode"] = selected_mode
+                        diagnosis["selected_crop"] = selected_crop
+
+                        st.session_state.detection_result = diagnosis
+                        st.session_state.image_for_explanation = image
+                        st.session_state.show_results = True
+
+                        pred_disease = diagnosis.get("predicted_disease", "Unknown")
+                        if diagnosis.get("is_unknown", False) or not pred_disease:
+                            pred_disease = "UNKNOWN DISEASE"
+                        confidence = diagnosis.get("predicted_similarity") or diagnosis.get("confidence")
+                        save_analyzed_image(
+                            image,
+                            pred_disease,
+                            confidence,
+                            diagnosis,
+                            original_bytes=st.session_state.get("image_bytes"),
+                            original_filename=st.session_state.get("uploaded_image_path"),
+                        )
+                except Exception as e:
+                    st.error(t("analysis_error", error=str(e)))
+                    st.session_state.show_results = False
+
+            if st.session_state.get("show_results", False):
+                st.rerun()
 
 # Display results – Plantix mode (name + similar images)
 if st.session_state.get("show_results", False) and "detection_result" in st.session_state:

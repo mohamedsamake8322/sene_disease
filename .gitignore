@@ -2,3 +2,5 @@ __pycache__/
 *.py[cod]
 prediction_logs/
 .streamlit/secrets.toml
+# Dépôt Git indépendant
+/pwa_iframe/
