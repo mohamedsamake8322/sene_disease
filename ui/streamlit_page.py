@@ -475,6 +475,7 @@ if st.session_state.get("uploaded_image") is None:
             except Exception as e:
                 st.error(t("upload_error", error=str(e)))
 
+if st.session_state.get("uploaded_image") is None:
     render_tools_section()
 
 # Display the selected image and confirm before starting inference.
