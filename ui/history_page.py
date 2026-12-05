@@ -54,6 +54,9 @@ def _read_entries() -> List[Dict[str, Any]]:
             {
                 "path": image_path,
                 "disease": metadata.get("disease", image_path.parent.name),
+                "scientific_name": metadata.get("scientific_name"),
+                "taxon_rank": metadata.get("taxon_rank"),
+                "scientific_italic": metadata.get("scientific_italic", True) is not False,
                 "timestamp": metadata.get("timestamp", ""),
                 "modified": modified,
             }
@@ -75,5 +78,14 @@ else:
             with column:
                 with st.container(border=True):
                     st.image(str(entry["path"]))
-                    st.markdown(f"**{entry['disease']}**")
+                    sci = entry.get("scientific_name")
+                    if sci:
+                        label = f"*{sci}*" if entry["scientific_italic"] else sci
+                        if entry.get("taxon_rank") and entry["taxon_rank"] != "espèce":
+                            label += f" · {entry['taxon_rank']}"
+                        st.markdown(f"**{label}**")
+                        if entry["disease"].replace("_", " ").lower() != sci.lower():
+                            st.caption(entry["disease"].replace("_", " "))
+                    else:
+                        st.markdown(f"**{entry['disease']}**")
                     st.caption(entry["timestamp"] or entry["path"].name)

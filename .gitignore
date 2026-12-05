@@ -4,4 +4,5 @@ prediction_logs/
 .streamlit/secrets.toml
 # Dépôt Git indépendant
 /pwa_iframe/
- Doc_pesticides/
+Doc_pesticides/
+essai/

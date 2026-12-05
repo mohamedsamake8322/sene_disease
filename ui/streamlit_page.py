@@ -65,6 +65,16 @@ API_BASE_URL = os.getenv("API_URL", "https://mohamedsamake8322-sene-disease-api.
 API_TIMEOUT = 30
 
 
+def format_scientific(name: str | None, rank: str | None = None, italic: bool = True) -> str:
+    """Markdown du nom scientifique : italique pour genre/espèce, normal pour famille/ordre/virus."""
+    if not name or name == "—":
+        return ""
+    label = f"*{name}*" if italic else name
+    if rank and rank != "espèce":
+        label += f" · {rank}"
+    return label
+
+
 def get_api_url() -> str:
     return (
         st.session_state.get("api_base_url")
@@ -254,6 +264,9 @@ def save_analyzed_image(
             "disease": disease_name,
             "confidence": float(confidence) if confidence is not None else None,
             "image_file": image_filename,
+            "scientific_name": (disease_data or {}).get("scientific_name") if (disease_data or {}).get("scientific_name") not in (None, "—") else None,
+            "taxon_rank": (disease_data or {}).get("taxon_rank") or None,
+            "scientific_italic": (disease_data or {}).get("scientific_italic", True),
         }
         metadata_filename = f"{timestamp}_metadata.json"
         metadata_path = disease_dir / metadata_filename
@@ -320,6 +333,8 @@ def diagnose_image(
             "reliability":          "—",
             "crop":                 "—",
             "scientific_name":      "—",
+            "taxon_rank":           "",
+            "scientific_italic":    True,
             "category":             "—",
             "conseil":              "",
             "top3":                 [],
@@ -368,7 +383,9 @@ def diagnose_image(
         "quality":              result.get("quality", "—"),
         "reliability":          result.get("reliability", "—"),
         "crop":                 result.get("crop", "—"),
-        "scientific_name":      result.get("scientific_name", "—"),
+        "scientific_name":      result.get("scientific_name") or "—",
+        "taxon_rank":           result.get("taxon_rank") or "",
+        "scientific_italic":    result.get("scientific_italic", True) is not False,
         "category":             result.get("category", "—"),
         "conseil":              result.get("conseil", ""),
         "top3":                 top3,
@@ -659,7 +676,13 @@ if st.session_state.get("show_results", False) and "detection_result" in st.sess
         st.warning(f"{t('uncertain_result')} — {t('unknown_disease')}")
         st.caption(t("unknown_guidance"))
     else:
-        st.markdown(f"## 🌿 {pred_disease}")
+        if sci_name and sci_name != "—":
+            # Nom scientifique en titre, nom courant dessous (moins ambigu que « aphids », etc.)
+            st.markdown(f"## 🌿 {format_scientific(sci_name, diagnosis.get('taxon_rank'), diagnosis.get('scientific_italic', True))}")
+            if pred_disease and pred_disease.lower() != sci_name.lower():
+                st.markdown(f"##### {pred_disease}")
+        else:
+            st.markdown(f"## 🌿 {pred_disease}")
 
     # ── Métriques Niveau 5 ──
     m1, m2, m3, m4 = st.columns(4)
@@ -669,8 +692,8 @@ if st.session_state.get("show_results", False) and "detection_result" in st.sess
     m4.metric(t("category"), category)
 
     # ── Détails scientifiques ──
-    if sci_name and sci_name != "—":
-        st.caption(f"🔬 *{sci_name}* — 🌾 {crop}")
+    if crop and crop != "—":
+        st.caption(f"🌾 {crop}")
     st.caption(
         f"{t('mode_heading')} {t('mode_' + diagnosis.get('requested_mode', 'auto'))}"
     )
